@@ -413,7 +413,12 @@ const app = createApp({
           if ((type === 'Choice' || type === 'ChoiceList') && colsInfo.widgetOptions?.[i]) {
             try {
               const options = JSON.parse(colsInfo.widgetOptions[i]);
-              if (options.choices) choiceOptions = options.choices;
+              if (Array.isArray(options.choices)) {
+                // Filter empty/null entries and strip control/bidi chars from each label.
+                choiceOptions = options.choices
+                  .filter(c => c != null && c !== '')
+                  .map(c => sanitizeDisplayString(c));
+              }
             } catch (e) { }
           }
 
@@ -1360,14 +1365,17 @@ const app = createApp({
         // 100+ results across multiple groups (e.g. communes from 2+ départements).
         const collator = new Intl.Collator('fr');
         meta.refOptions = refData.id.map((id, idx) => {
-          let label = displayColId && refData[displayColId] ? refData[displayColId][idx] : id;
-          // Empty display-col cells would render as blank rows in the dropdown —
-          // show a placeholder that still identifies the source row.
-          const isEmpty = label == null || String(label).trim() === '';
+          const raw = displayColId && refData[displayColId] ? refData[displayColId][idx] : id;
+          // Sanitize once at load time — labels come from arbitrary Grist column data
+          // and DOMPurify (HTML-focused) doesn't touch text-node content.
+          let label = sanitizeDisplayString(raw);
+          // Empty display-col cells (or cells that sanitize down to empty) would render
+          // as blank rows — show a placeholder that still identifies the source row.
+          const isEmpty = label.trim() === '';
           if (isEmpty) {
             label = `Ligne ${id} (cellule vide)`;
           }
-          return { id, label, lowerLabel: String(label).toLowerCase(), isEmpty };
+          return { id, label, lowerLabel: label.toLowerCase(), isEmpty };
         }).sort((a, b) => {
           // Keep empty placeholders after real labels (otherwise "Vide…" sorts mid-list).
           if (a.isEmpty !== b.isEmpty) return a.isEmpty ? 1 : -1;
@@ -1388,6 +1396,22 @@ const app = createApp({
     // -------------------------------------------------------------------------
     // CUSTOM SELECT (with search and chips)
     // -------------------------------------------------------------------------
+
+    // Hard cap on the user-typed search query length. Neutralises any theoretical
+    // pathological-input path through filter functions (ReDoS-style) and bounds
+    // the work done per keystroke on 45k-row ref tables.
+    const MAX_QUERY_LEN = 200;
+
+    // Strip characters DOMPurify leaves alone but that can break visual display
+    // or mislead screen readers when they come from arbitrary Grist column data:
+    //   - C0/C1 control chars (except tab/LF/CR, which we don't expect in labels)
+    //   - Bidi overrides (RLO, LRO, PDF, FSI/PDI/LRI/RLI) that can flip text direction
+    // Applied once at metadata-build / ref-load time, not per render.
+    function sanitizeDisplayString(str) {
+      return String(str == null ? '' : str)
+        .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+        .replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
+    }
 
     // For Int / Numeric columns rendered as <input type="text">, return the
     // matching `inputmode` so mobile keyboards show the right keypad and
@@ -1582,6 +1606,10 @@ const app = createApp({
     // first match of the filtered list — standard autocomplete behaviour.
     function onSearchInput(element, e) {
       const fieldName = element.fieldName;
+      const v = searchQuery[fieldName] || '';
+      if (v.length > MAX_QUERY_LEN) {
+        searchQuery[fieldName] = v.slice(0, MAX_QUERY_LEN);
+      }
       activeIndex[fieldName] = getFilteredOptions(element).length ? 0 : null;
     }
 
