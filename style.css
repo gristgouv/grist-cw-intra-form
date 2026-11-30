@@ -674,6 +674,58 @@ select[multiple] option:checked {
   display: none;
 }
 
+/* Error summary block (GOV.UK pattern). Receives focus on invalid submit.
+   tabindex=-1 makes it focusable programmatically without showing an outline. */
+.error-summary {
+  border-left: 4px solid var(--grist-theme-text-error, #c62828);
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  background: var(--grist-theme-custom-css-uikit-error-100, #fff4f4);
+}
+
+.error-summary:focus {
+  outline: none;
+}
+
+.error-summary-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--grist-theme-text-error, #c62828);
+}
+
+.error-summary-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+
+.error-summary-list li {
+  margin-bottom: 2px;
+}
+
+.error-summary-list a {
+  color: var(--grist-theme-text-error, #c62828);
+  text-decoration: underline;
+}
+
+.error-summary-list a:hover {
+  text-decoration: none;
+}
+
+.error-summary-list a:focus-visible {
+  outline: 2px solid var(--grist-theme-cursor, #2383e2);
+  outline-offset: 2px;
+  text-decoration: none;
+}
+
+/* Red left-border on fields that currently show a validation message, so the
+   summary's list items visually map onto real positions in the form. */
+.field:has(.error-message:not(:empty)) {
+  border-left: 4px solid var(--grist-theme-text-error, #c62828);
+  padding-left: 12px;
+}
+
 .form-error {
   color: var(--grist-theme-text-error, #d32f2f);
   font-size: var(--grist-theme-intro-font-size, 14px);

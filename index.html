@@ -190,6 +190,27 @@
         <button type="button" class="btn btn-secondary" @click="showFormAgain">Retour au formulaire</button>
       </template>
       <template v-else>
+      <!-- GOV.UK-style error summary. Lives at the top of the form; on invalid
+           submit, focus moves here. Role="alert" + the h2 inside gives SRs a
+           full announcement. Per-field .error-message blocks stay visible but
+           carry no role so this is the only live region. -->
+      <div
+        v-if="hasFieldErrors"
+        ref="errorSummary"
+        tabindex="-1"
+        role="alert"
+        class="error-summary"
+        aria-labelledby="error-summary-title"
+      >
+        <h2 id="error-summary-title" class="error-summary-title">
+          Il y a {{ Object.keys(errors).length }} {{ Object.keys(errors).length > 1 ? 'erreurs' : 'erreur' }} à corriger
+        </h2>
+        <ul class="error-summary-list">
+          <li v-for="(msg, col) in errors" :key="col">
+            <a :href="'#input_' + col" @click.prevent="focusFieldFromSummary(col)">{{ getFieldLabelText(col) }} : {{ msg }}</a>
+          </li>
+        </ul>
+      </div>
       <template v-for="element in formElements" :key="element._uid">
         <!-- Séparateur -->
         <div v-if="element.type === 'separator'" class="separator"></div>
