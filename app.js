@@ -1656,10 +1656,24 @@ const app = createApp({
     // Max options displayed in a dropdown (avoid rendering 45k DOM nodes)
     const MAX_DISPLAYED_OPTIONS = 100;
 
+    // Per-field cache of computed refs. The template calls getFilteredOptions
+    // twice per render (v-for and v-if "no results"); memoizing as a computed
+    // ensures the filter + slice work runs once per reactive dep change, not
+    // once per call. Matters on 45k-row ref tables.
+    const filteredOptionsCache = {};
+
+    function getFilteredOptions(element) {
+      const fieldName = element.fieldName;
+      if (!filteredOptionsCache[fieldName]) {
+        filteredOptionsCache[fieldName] = computed(() => computeFilteredOptions(element));
+      }
+      return filteredOptionsCache[fieldName].value;
+    }
+
     // Get filtered options based on search query and optional ref dropdown filter.
     // Results are capped at MAX_DISPLAYED_OPTIONS to avoid DOM performance issues.
     // The ref dropdown filter block only runs if element.refDropdownFilter is configured.
-    function getFilteredOptions(element) {
+    function computeFilteredOptions(element) {
       let options = getSelectOptions(element);
       const searchBarQuery = (searchQuery[element.fieldName] || '').toLowerCase();
       if (searchBarQuery) {
