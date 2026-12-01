@@ -510,11 +510,10 @@
       @click="closePickersOnClickOutside($event)"
     >
       <h3 id="edit-popup-title">{{ editPopup.title }}</h3>
-      <div class="editor-toolbar">
+      <div class="editor-toolbar" :class="{ 'source-mode': editPopup.htmlSourceMode }">
         <button type="button" class="toolbar-btn" :class="{ active: activeFormats.bold }" @click="execCmd('bold')" title="Gras (Ctrl+B)"><strong>B</strong></button>
         <button type="button" class="toolbar-btn" :class="{ active: activeFormats.italic }" @click="execCmd('italic')" title="Italique (Ctrl+I)"><em>I</em></button>
         <button type="button" class="toolbar-btn" :class="{ active: activeFormats.underline }" @click="execCmd('underline')" title="Souligne (Ctrl+U)"><u>U</u></button>
-        <span class="toolbar-sep"></span>
         <button type="button" class="toolbar-btn" @click="execCmd('insertUnorderedList')" title="Liste a puces">•</button>
         <button type="button" class="toolbar-btn" @click="insertLink" title="Lien">🔗</button>
         <div class="color-picker-wrapper">
@@ -523,7 +522,6 @@
             <button v-for="emoji in emojis" :key="emoji" type="button" class="emoji-btn" @click="insertEmoji(emoji)">{{ emoji }}</button>
           </div>
         </div>
-        <span class="toolbar-sep"></span>
         <select class="toolbar-select" @change="applyFormat($event)" title="Style">
           <option value="">Style</option>
           <option value="h1">Titre 1</option>
@@ -531,7 +529,6 @@
           <option value="h3">Titre 3</option>
           <option value="p">Paragraphe</option>
         </select>
-        <span class="toolbar-sep"></span>
         <div class="color-picker-wrapper">
           <button type="button" class="toolbar-btn" @click.stop="toggleColorPicker('text')" title="Couleur du texte"><span class="color-icon">A</span></button>
           <div class="color-picker" :class="{ show: colorPicker.show && colorPicker.type === 'text' }">
@@ -547,15 +544,45 @@
           </div>
         </div>
       </div>
-      <div
-        ref="richEditor"
-        class="rich-editor-content"
-        contenteditable="true"
-        @keydown="onEditorKeydown"
-        @keyup="onEditorSelect"
-        @mouseup="onEditorSelect"
-        v-html="editPopup.value"
-      ></div>
+      <!-- Editor zone: holds both the WYSIWYG and the HTML-source views, flex:1
+           so it fills the popup's remaining vertical space. -->
+      <div class="rich-editor-zone">
+        <!-- Contenteditable (WYSIWYG) — hidden in source mode but kept in the DOM
+             so its v-html snapshot of editPopup.value survives mode toggles. -->
+        <div
+          v-show="!editPopup.htmlSourceMode"
+          ref="richEditor"
+          class="rich-editor-content"
+          contenteditable="true"
+          @keydown="onEditorKeydown"
+          @keyup="onEditorSelect"
+          @mouseup="onEditorSelect"
+          v-html="editPopup.value"
+        ></div>
+        <!-- Raw HTML source. Edits here are sanitized by DOMPurify on the way
+             back to the contenteditable (same sanitize config as the save path). -->
+        <textarea
+          v-show="editPopup.htmlSourceMode"
+          id="html-source-textarea"
+          class="rich-editor-source"
+          v-model="editPopup.htmlSourceContent"
+          aria-label="Source HTML"
+          spellcheck="false"
+        ></textarea>
+      </div>
+      <!-- Discreet mode toggle, pinned below the editor zone with a 2px gap.
+           Deliberately tiny; most users won't need the HTML side. -->
+      <button
+        type="button"
+        class="editor-mode-pill"
+        @click="toggleHtmlSource"
+        :aria-label="editPopup.htmlSourceMode ? 'Passer à l\'éditeur visuel' : 'Passer à l\'éditeur HTML'"
+        :aria-pressed="editPopup.htmlSourceMode ? 'true' : 'false'"
+        :title="editPopup.htmlSourceMode ? 'Vue visuelle' : 'Éditer le HTML'"
+      >
+        <span class="pill-side" :class="{ active: !editPopup.htmlSourceMode }" aria-hidden="true">A</span>
+        <span class="pill-side" :class="{ active: editPopup.htmlSourceMode }" aria-hidden="true">HTML</span>
+      </button>
       <div class="edit-popup-buttons">
         <button type="button" class="cancel" @click="closeEditPopup">Annuler</button>
         <button type="button" class="save" @click="saveRichEdit">Enregistrer</button>

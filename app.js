@@ -8,9 +8,13 @@ const { createApp, ref, computed, reactive, onMounted, nextTick, toRaw } = Vue;
 
 // DOMPurify configuration for XSS protection (shared across all sanitization calls)
 const sanitizeConfig = {
-  ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 'a', 'ul', 'li', 'h1', 'h2', 'h3', 'p', 'br', 'span'],
-  ALLOWED_ATTR: ['href', 'target', 'style'],
-  ALLOW_DATA_ATTR: false
+  ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 'a', 'ul', 'li', 'h1', 'h2', 'h3', 'p', 'br', 'span', 'img'],
+  ALLOWED_ATTR: ['href', 'target', 'style', 'src', 'alt', 'width', 'height'],
+  ALLOW_DATA_ATTR: false,
+  // Restrict img src to external http(s) URLs and anchor-style references.
+  // Blocks data: URIs (base64 blobs that would bloat Grist storage) and
+  // javascript: / vbscript: / file: schemes.
+  ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))/i
 };
 
 // Store reference to Vue app instance for grist.ready() callback
@@ -189,7 +193,14 @@ const app = createApp({
       title: '',
       value: '',
       index: null,
-      property: ''
+      property: '',
+      // When true, the contenteditable is hidden and a <textarea> shows the
+      // raw HTML for direct editing. Toggled by the </> button in the toolbar.
+      htmlSourceMode: false,
+      // Current content of the HTML-source textarea. Populated from the
+      // contenteditable's innerHTML when entering source mode, flushed back
+      // (sanitized) into editPopup.value when leaving it.
+      htmlSourceContent: ''
     });
 
     // "Conditional question popup" ("show this field IF field X equals value Y") state
@@ -771,6 +782,8 @@ const app = createApp({
       editPopup.value = el.fieldLabel || el.fieldName;
       editPopup.index = index;
       editPopup.property = 'fieldLabel';
+      editPopup.htmlSourceMode = false;
+      editPopup.htmlSourceContent = '';
       editPopup.show = true;
       showOverlay.value = true;
       await focusPopup('#edit-popup', '.rich-editor-content');
@@ -784,6 +797,8 @@ const app = createApp({
       editPopup.value = el.content || '';
       editPopup.index = index;
       editPopup.property = 'content';
+      editPopup.htmlSourceMode = false;
+      editPopup.htmlSourceContent = '';
       editPopup.show = true;
       showOverlay.value = true;
       await focusPopup('#edit-popup', '.rich-editor-content');
@@ -933,9 +948,45 @@ const app = createApp({
       closeAllPopups();
     }
 
+    // Format HTML for the source textarea: break block-level tags onto their
+    // own lines so the content isn't one unreadable string. Inline tags
+    // (strong/em/u/span/a) stay attached to their text. No indent — the
+    // editor's output rarely nests past one level.
+    function prettifyHtml(html) {
+      return (html || '')
+        .replace(/<(h[1-6]|p|ul|ol|li|div|br|hr)(\s|>|\/>)/gi, '\n<$1$2')
+        .replace(/<\/(h[1-6]|p|ul|ol|li|div)>/gi, '</$1>\n')
+        .replace(/\n\s*\n/g, '\n')
+        .trim();
+    }
+
+    // Toggle between WYSIWYG (contenteditable) and HTML-source (textarea) modes.
+    // Round-trip is lossy only through DOMPurify — anything the sanitize config
+    // doesn't allow is stripped on the way back from source to WYSIWYG.
+    async function toggleHtmlSource() {
+      if (!editPopup.htmlSourceMode) {
+        // WYSIWYG → source: snapshot the live contenteditable HTML into the textarea.
+        editPopup.htmlSourceContent = prettifyHtml(richEditor.value?.innerHTML || '');
+        editPopup.htmlSourceMode = true;
+        await nextTick();
+        document.getElementById('html-source-textarea')?.focus();
+      } else {
+        // Source → WYSIWYG: sanitize and push into editPopup.value so the v-html
+        // on the contenteditable re-renders with the (possibly edited) HTML.
+        editPopup.value = DOMPurify.sanitize(editPopup.htmlSourceContent, sanitizeConfig);
+        editPopup.htmlSourceMode = false;
+        await nextTick();
+        richEditor.value?.focus();
+      }
+    }
+
     // Save rich editor content
     async function saveRichEdit() {
-      const rawContent = richEditor.value?.innerHTML?.trim();
+      // In source mode, the authoritative content is in the textarea, not the
+      // (hidden) contenteditable. Grab from the right place.
+      const rawContent = editPopup.htmlSourceMode
+        ? editPopup.htmlSourceContent.trim()
+        : richEditor.value?.innerHTML?.trim();
       if (rawContent && rawContent !== '<br>') {
         // Sanitize HTML to prevent XSS attacks
         const content = DOMPurify.sanitize(rawContent, sanitizeConfig);
@@ -2069,6 +2120,7 @@ const app = createApp({
       onEditorSelect,
       closePickersOnClickOutside,
       closeEditPopup,
+      toggleHtmlSource,
       saveRichEdit,
       showConditionalPopup,
       updateConditionalValues,
