@@ -142,6 +142,9 @@ const app = createApp({
     const formErrorMessage = ref('');     // Global form error message
     const formSuccessMessage = ref('');   // Success message after submission
     const successMessageEl = ref(null);   // Focus target after successful submit
+    const errorSummary = ref(null);       // Focus target after invalid submit (GOV.UK pattern)
+    // Preserved across submits so we can restore the tab title after validation succeeds.
+    let originalTitle = '';
 
     // Add element panel state
     const newElementType = ref('');       // Selected type for new element
@@ -285,6 +288,10 @@ const app = createApp({
         return true;
       });
     });
+
+    // True when at least one field has a validation error. Drives the v-if
+    // on the error summary block at the top of the form.
+    const hasFieldErrors = computed(() => Object.keys(errors).length > 0);
 
     // Get fields that can be used as conditions (single Choice or Ref)
     const eligibleFieldsForConditions = computed(() => {
@@ -1312,6 +1319,26 @@ const app = createApp({
       return html;
     }
 
+    // Plain-text version of a field label for the error summary links
+    // (we don't want rich-text HTML inside <a> tags).
+    function getFieldLabelText(fieldName) {
+      const element = formElements.value.find(el => el.fieldName === fieldName);
+      if (!element) return fieldName;
+      const html = element.fieldLabel || element.fieldName;
+      const div = document.createElement('div');
+      div.innerHTML = html;
+      return (div.textContent || div.innerText || '').trim();
+    }
+
+    // Click handler on an error summary link — focuses the matching field.
+    function focusFieldFromSummary(fieldName) {
+      const el = document.getElementById('combo_' + fieldName)
+              || document.getElementById('cb_' + fieldName)
+              || document.getElementById('input_' + fieldName)
+              || document.getElementById('btn_' + fieldName);
+      el?.focus();
+    }
+
 
     // Check if a field should display a select dropdown (Choice or Ref)
     function hasSelectOptions(element) {
@@ -1908,9 +1935,20 @@ const app = createApp({
       }
 
       if (firstInvalidField) {
+        // GOV.UK-style error summary: single live region at the top of the form.
+        // Focusing the summary makes screen readers announce the heading + role="alert".
+        // Prefixing document.title with "Erreur : " helps SRs that read the iframe title
+        // when (re)entering the widget.
+        if (!originalTitle) originalTitle = document.title;
+        document.title = 'Erreur : ' + originalTitle;
         await nextTick();
-        focusFieldControl(firstInvalidField);
+        errorSummary.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        errorSummary.value?.focus({ preventScroll: true });
         return;
+      }
+      // Validation passed: restore the original title if we prefixed it on a prior attempt.
+      if (originalTitle) {
+        document.title = originalTitle;
       }
 
       // Collect field values, converting to appropriate Grist types
@@ -2013,6 +2051,7 @@ const app = createApp({
       formErrorMessage,
       formSuccessMessage,
       successMessageEl,
+      errorSummary,
       newElementType,
       selectedColumn,
       newElementContent,
@@ -2038,8 +2077,11 @@ const app = createApp({
       containerStyle,
       availableColumns,
       conditionalFields: eligibleFieldsForConditions,
+      hasFieldErrors,
 
       // Methods
+      getFieldLabelText,
+      focusFieldFromSummary,
       formatFileSize,
       triggerFileInput,
       onFileSelect,
