@@ -202,7 +202,6 @@ body {
 .element-preview.text {
   font-size: var(--grist-theme-intro-font-size, 14px);
   color: var(--grist-theme-text, #37352f);
-  white-space: pre-wrap;
 }
 
 .element-preview.field {
@@ -768,7 +767,6 @@ select[multiple] option:checked {
   color: var(--grist-theme-text, #37352f);
   margin: 12px 0 20px 0;
   line-height: 1.5;
-  white-space: pre-wrap;
 }
 
 /* -----------------------------------------------------------------------------
@@ -836,6 +834,38 @@ select[multiple] option:checked {
   justify-content: flex-end;
 }
 
+/* Tiny two-state segmented pill for visual/HTML mode toggle. Sits just
+   below the editor zone (2px gap), aligned to the left. Deliberately small
+   and muted — most users won't need the HTML side. */
+.editor-mode-pill {
+  align-self: flex-start;
+  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 4px;
+  background: var(--grist-theme-bg-secondary, #eee);
+  border: none;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.editor-mode-pill .pill-side {
+  padding: 3px 7px;
+  border-radius: 4px;
+  color: var(--grist-theme-text-light, #888);
+  font-weight: 700;
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  transition: background 0.12s, color 0.12s;
+  user-select: none;
+}
+
+.editor-mode-pill .pill-side.active {
+  background: #9ca3af;
+  color: #fff;
+}
+
 .edit-popup-buttons button,
 .filter-popup-buttons button,
 .validation-popup-buttons button {
@@ -872,9 +902,51 @@ select[multiple] option:checked {
    Editeur de texte riche
    ----------------------------------------------------------------------------- */
 
+/* Rich editor popup: fixed tall layout so the editor zone can flex to fill
+   the remaining height, preventing the whole popup from shrinking on mode
+   toggle. No flex gap here — individual children carry their own margins so
+   the toolbar can stay flush with the editor zone (visual continuity). */
 .edit-popup.rich-editor {
-  min-width: 500px;
-  max-width: 600px;
+  width: 90vw;
+  max-width: 900px;
+  height: 90vh;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.edit-popup.rich-editor > h3 {
+  flex: 0 0 auto;
+  margin-bottom: 8px;
+}
+
+.edit-popup.rich-editor > .editor-toolbar,
+.edit-popup.rich-editor > .editor-mode-pill {
+  flex: 0 0 auto;
+}
+
+.edit-popup.rich-editor > .edit-popup-buttons {
+  flex: 0 0 auto;
+  margin-top: 8px;
+}
+
+/* Wrapper around the WYSIWYG + source views. Takes all the popup's remaining
+   vertical space. */
+.rich-editor-zone {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rich-editor-zone > .rich-editor-content,
+.rich-editor-zone > .rich-editor-source {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  /* kill the default 12px margin-bottom from the base rule so the pill
+     can sit flush against the bottom of the editor zone */
+  margin-bottom: 0;
 }
 
 .editor-toolbar {
@@ -889,14 +961,14 @@ select[multiple] option:checked {
 }
 
 .editor-toolbar .toolbar-btn {
-  padding: 6px 10px;
+  padding: 2px 6px;
   background: var(--grist-theme-bg-default, white);
   border: 1px solid var(--grist-theme-decoration, #e0e0e0);
   border-radius: var(--grist-theme-control-border-radius, 4px);
   cursor: pointer;
-  font-size: var(--grist-theme-intro-font-size, 14px);
-  min-width: 32px;
-  height: 32px;
+  font-size: 13px;
+  min-width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -916,21 +988,24 @@ select[multiple] option:checked {
 }
 
 .editor-toolbar .toolbar-select {
-  padding: 4px 8px;
+  padding: 2px 6px;
   border: 1px solid var(--grist-theme-input-border, #e0e0e0);
   border-radius: var(--grist-theme-control-border-radius, 4px);
-  font-size: var(--grist-theme-medium-font-size, 13px);
-  height: 32px;
+  font-size: 12px;
+  height: 26px;
   cursor: pointer;
-  max-width: 100px;
+  max-width: 90px;
   background: var(--grist-theme-input-bg, #fff);
   color: var(--grist-theme-input-fg, inherit);
 }
 
-.editor-toolbar .toolbar-sep {
-  width: 1px;
-  background: var(--grist-theme-decoration, #e0e0e0);
-  margin: 0 4px;
+/* Color and emoji pickers are position:absolute — the wrapper must be
+   positioned for them to anchor to the trigger button instead of walking
+   up to the first positioned ancestor (which was the popup, hence pickers
+   appearing at the bottom). */
+.editor-toolbar .color-picker-wrapper {
+  position: relative;
+  display: inline-flex;
 }
 
 .editor-toolbar .color-icon {
@@ -1049,6 +1124,39 @@ select[multiple] option:checked {
 
 .rich-editor-content a {
   color: var(--grist-theme-link, #2383e2);
+}
+
+/* Raw HTML source textarea. Matches the contenteditable's outer box so
+   toggling modes doesn't make the popup jump; monospace to read HTML tags. */
+.rich-editor-source {
+  width: 100%;
+  min-height: 150px;
+  max-height: 300px;
+  padding: 12px;
+  border: 1px solid var(--grist-theme-input-border, #e0e0e0);
+  border-top: none;
+  border-radius: 0 0 var(--grist-theme-control-border-radius, 4px) var(--grist-theme-control-border-radius, 4px);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+  background: var(--grist-theme-input-bg, #fff);
+  color: var(--grist-theme-input-fg, inherit);
+  resize: vertical;
+  /* pre-wrap so long attributes (href URLs, inline styles) wrap instead of
+     scrolling, while preserving the newlines/indent emitted by prettifyHtml. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* In source mode the formatting controls would operate on the hidden
+   contenteditable, so dim them and swallow clicks. The source-toggle button
+   (last child, excluded here) stays functional to return to WYSIWYG. */
+.editor-toolbar.source-mode .toolbar-btn:not(.source-toggle),
+.editor-toolbar.source-mode .toolbar-select,
+.editor-toolbar.source-mode .color-picker-wrapper {
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 .rich-editor-content ul {
