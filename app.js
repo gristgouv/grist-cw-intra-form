@@ -286,13 +286,13 @@ const app = createApp({
       });
     });
 
-    // Get fields that can be used as conditions (single Choice or Ref)
+    // Get fields that can be used as conditions (single Choice, Ref, or Bool)
     const eligibleFieldsForConditions = computed(() => {
       return formElements.value.filter(el => {
         if (el.type !== 'field') return false;
         const meta = columnMetadata.value[el.fieldName];
         if (!meta) return false;
-        return (meta.isChoice || meta.isRef) && !meta.isMultiple;
+        return (meta.isChoice || meta.isRef || meta.isBool) && !meta.isMultiple;
       });
     });
 
@@ -998,8 +998,16 @@ const app = createApp({
         return;
       }
 
-      // For Ref columns: ensure data is loaded then use refOptions
-      if (meta.isRef) {
+      // For Bool columns: only two possible values, no data to fetch.
+      // Values are stored as the strings 'true' / 'false' so they round-trip
+      // through <select>'s string-only values; shouldShowField coerces back.
+      if (meta.isBool) {
+        conditionalPopup.values = [
+          { id: 'true', label: 'Vrai' },
+          { id: 'false', label: 'Faux' }
+        ];
+      } else if (meta.isRef) {
+        // For Ref columns: ensure data is loaded then use refOptions
         await ensureRefDataLoaded(conditionalPopup.field);
         if (meta.refOptions.length > MAX_CONDITIONAL_VALUES) {
           conditionalPopup.tooManyValues = true;
@@ -1280,13 +1288,19 @@ const app = createApp({
       const meta = columnMetadata.value[conditionalField];
       if (!meta) return true;
 
-      // For Ref columns: compare numeric IDs (not display labels)
+      // Coerce both sides to the type stored in formData so === works.
       let expectedValue = conditionalValue;
       let compareValue = currentValue;
 
       if (meta.isRef) {
+        // Ref: compare numeric IDs (not display labels)
         expectedValue = parseInt(conditionalValue);
         compareValue = currentValue ? parseInt(currentValue) : null;
+      } else if (meta.isBool) {
+        // Bool: stored value is the string 'true'/'false' (from <select>);
+        // formData holds an actual boolean (unchecked = false, not null).
+        expectedValue = conditionalValue === 'true';
+        compareValue = !!currentValue;
       }
 
       // Evaluate the condition

@@ -36,6 +36,30 @@ describe('app.js — structural sanity', () => {
   });
 });
 
+describe('conditional questions — bool field support', () => {
+  const src = read('app.js');
+
+  it('includes Bool fields in the eligible condition-source list', () => {
+    // eligibleFieldsForConditions must accept isBool, not just isChoice/isRef.
+    expect(src).toMatch(
+      /meta\.isChoice\s*\|\|\s*meta\.isRef\s*\|\|\s*meta\.isBool/
+    );
+  });
+
+  it('offers Vrai/Faux as the two possible values for a Bool condition', () => {
+    // updateConditionalValues must produce exactly these two options when
+    // the picked field is a Bool column.
+    expect(src).toMatch(/id:\s*'true',\s*label:\s*'Vrai'/);
+    expect(src).toMatch(/id:\s*'false',\s*label:\s*'Faux'/);
+  });
+
+  it('coerces the stored string back to a boolean at compare time', () => {
+    // shouldShowField must treat the saved 'true'/'false' string as a boolean
+    // to match formData[boolField] which holds an actual boolean.
+    expect(src).toMatch(/conditionalValue\s*===\s*'true'/);
+  });
+});
+
 describe('index.html — structural sanity', () => {
   const src = read('index.html');
 
