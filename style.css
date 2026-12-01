@@ -12,7 +12,7 @@
 body {
   font-family: var(--grist-theme-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif);
   background: var(--grist-theme-bg-secondary, #fff);
-  padding: 24px;
+  padding: 16px 8px;
   color: var(--grist-theme-text, #37352f);
   display: flex;
   justify-content: center;
@@ -27,8 +27,22 @@ body {
    Container principal
    ----------------------------------------------------------------------------- */
 
+/* Vue mount point. Needs an explicit full width so the fluid .container
+   inside has a real parent to size against — otherwise body's flex layout
+   lets #app shrink to its content and .container's width:100% collapses. */
+#app {
+  width: 100%;
+}
+
 .container {
-  width: 500px;
+  width: 100%;
+  /* Cap at the pre-responsive width so the form keeps the same visual
+     density on wide viewports; below this the container fills the panel. */
+  max-width: 500px;
+  /* Body uses flex+justify-content:center on #app, but once #app is 100%
+     wide we need an explicit auto margin here to re-center the capped
+     container on wide viewports. */
+  margin-inline: auto;
 }
 
 /* -----------------------------------------------------------------------------
